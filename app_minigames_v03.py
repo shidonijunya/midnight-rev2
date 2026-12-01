@@ -1,10 +1,10 @@
-"""Independent V03 app; local mode and shared table with selectable identities."""
+"""Independent minigames app: open synchronized table, no identity selector."""
 import time
 from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 from shared_backend import config_value
-from minigames_rules_v03 import LABELS, DEFAULTS, OPTIONS, setup, apply_action
+from minigames_rules_v03 import setup, open_action
 
 ROOT = Path(__file__).resolve().parent
 TABLE = "minigames_v03_room"
@@ -42,46 +42,7 @@ def cas(db, revision, room):
             .eq("id","main").eq("revision",revision).execute())
     return bool(result.data)
 
-def master_setup(db):
-    with st.expander("Mestre · escolher jogo, competidores e iniciar partida"):
-        games={"arm":"Queda de braço","axe":"Machados","shoe":"Ferraduras"}
-        with st.form("minigame_setup"):
-            g=st.selectbox("Minigame",list(games),format_func=games.get)
-            a,b=st.columns(2)
-            with a:
-                p0=st.selectbox("Azul · acesso",list(LABELS),index=1,format_func=LABELS.get)
-                n0=st.text_input("Nome azul (opcional)",max_chars=32)
-            with b:
-                p1=st.selectbox("Vermelho · acesso",list(LABELS),index=0,format_func=LABELS.get)
-                n1=st.text_input("Nome vermelho (opcional)",max_chars=32)
-            c=st.columns(5)
-            labels={"faces":"Dado","limit":"Limite","attempts":"Machados","goal":"Ferraduras","speed":"Barra (ms)"}
-            cfg={}
-            for col,(k,v) in zip(c,OPTIONS.items()):
-                with col:
-                    cfg[k]=st.selectbox(labels[k],v,index=v.index(DEFAULTS[k]),
-                                         format_func=(lambda n:f"1d{n}") if k=="faces" else str)
-            confirmed=st.checkbox("Confirmo iniciar uma nova partida, substituindo a anterior.")
-            submitted=st.form_submit_button("Iniciar / reiniciar partida",use_container_width=True)
-        if submitted:
-            if not confirmed:
-                st.warning("Marque a confirmação para substituir a partida.")
-                return
-            try:
-                new=setup(g,[p0,p1],[n0 or LABELS[p0],n1 or LABELS[p1]],cfg)
-                old=read_room(db)
-                if time.time()<old["state"].get("locked_until",0):
-                    st.warning("Aguarde a animação atual antes de reiniciar.")
-                elif cas(db,old["revision"],new):
-                    st.success("Partida iniciada para todos.")
-                else:
-                    st.warning("A sala mudou. Tente novamente.")
-            except ValueError as exc:
-                st.warning(str(exc))
-            except Exception:
-                st.error("Não foi possível iniciar a partida. Verifique a conexão.")
-
-def online(role, db):
+def online(db):
     @st.fragment(run_every=1.0)
     def live_room():
         ack=st.session_state.get("_mini_ack")
@@ -89,15 +50,19 @@ def online(role, db):
         connection_error=""
         try:
             row=read_room(db)
+            if not row["state"].get("match_id"):
+                initial=setup("arm",["jogador_1","jogador_2"],["Jogador 1","Jogador 2"],{})
+                cas(db,row["revision"],initial)
+                row=read_room(db)
             st.session_state["_mini_last_room"]=row
         except Exception:
             row=st.session_state.get("_mini_last_room",{"revision":-1,"state":{}})
             connection_error="Conexão indisponível. Reconectando…"
         state=row["state"]
-        value=COMPONENT(mode="online",role=role,room=state,revision=row["revision"],
+        value=COMPONENT(mode="online",role="open",room=state,revision=row["revision"],
                         lock_ms=max(0,int((state.get("locked_until",0)-time.time())*1000)),
                         original=original_roller(),ack=ack,error=error,
-                        connection_error=connection_error,key="mini_online_v03_"+role,default=None)
+                        connection_error=connection_error,key="mini_online_open_v04",default=None)
         if not isinstance(value,dict):
             return
         request_id=value.get("id")
@@ -110,7 +75,7 @@ def online(role, db):
                 raise ValueError("Sem conexão. Nenhuma jogada foi registrada.")
             if type(value.get("revision")) is not int or value["revision"]!=row["revision"]:
                 raise ValueError("A partida mudou. Aguarde e tente novamente.")
-            new=apply_action(state,role,value)
+            new=open_action(state,value)
             if not cas(db,row["revision"],new):
                 raise ValueError("Outra jogada foi registrada primeiro. Atualize o turno.")
         except ValueError as exc:
@@ -124,7 +89,7 @@ def main():
     st.set_page_config(page_title="Midnight Sun — Salão dos Desafios",layout="wide",page_icon="🌘")
     st.markdown("<style>[data-testid='stAppViewBlockContainer']{max-width:1500px;padding-top:1rem;padding-bottom:0}</style>",unsafe_allow_html=True)
     ready=bool(config_value("SUPABASE_URL") and config_value("SUPABASE_SERVICE_ROLE_KEY"))
-    mode=st.radio("Modo de jogo",["Multiplayer","Local"],index=0 if ready else 1,horizontal=True,key="minigame_mode_v03")
+    mode="Multiplayer" if ready else "Local"
     if mode=="Local":
         if not ready:
             st.caption("Para habilitar multiplayer, configure SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY nos Secrets.")
@@ -133,16 +98,12 @@ def main():
     if not ready:
         st.warning("Multiplayer exige SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY. O modo local continua disponível.")
         return
-    role=st.selectbox("Quem está jogando?", list(LABELS), index=1, format_func=LABELS.get, key="mini_identity")
-    st.caption("Sala compartilhada · atualização a cada segundo · identidade escolhida sem senha.")
     try:
         db=client()
     except Exception:
         st.error("Não foi possível conectar ao Supabase. Confira os Secrets do aplicativo.")
         return
-    if role=="mestre":
-        master_setup(db)
-    online(role,db)
+    online(db)
 
 if __name__=="__main__":
     main()

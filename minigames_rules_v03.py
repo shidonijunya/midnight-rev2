@@ -3,6 +3,7 @@ import copy
 import math
 import secrets
 import time
+from minigames_extra_v06 import GAMES, fresh_extra, play_extra
 
 ROLES = ("mestre", "jogador_1", "jogador_2", "jogador_3")
 LABELS = dict(zip(ROLES, ("Mestre / NPC", "Kuro", "Andrias", "Bondobo")))
@@ -19,10 +20,12 @@ def fresh(game):
     if game == "shoe":
         return dict(common, scores=[0,0], shots=[[],[]], turn=0, round=1,
                     flight=None, complete=False, phase=0)
+    if game in GAMES:
+        return fresh_extra(game)
     raise ValueError("Jogo inválido.")
 
 def setup(game, roles, names, settings):
-    if game not in ("arm","axe","shoe") or len(roles)!=2 or len(set(roles))!=2 or any(r not in ROLES for r in roles):
+    if game not in ("arm","axe","shoe")+GAMES or len(roles)!=2 or len(set(roles))!=2 or any(r not in ROLES for r in roles):
         raise ValueError("Escolha dois competidores diferentes.")
     if len(names)!=2 or any(not isinstance(n,str) or not n.strip() or len(n)>32 for n in names):
         raise ValueError("Nomes inválidos.")
@@ -169,7 +172,7 @@ def open_action(room, action, now=None, randbelow=secrets.randbelow):
     if kind=="setting":
         k=action.get("key"); v=action.get("value")
         allowed={"arm":("faces","limit"),"axe":("attempts",),"shoe":("goal","speed")}
-        if not isinstance(k,str) or k not in allowed[room["game"]] or type(v) is not int or v not in OPTIONS[k]:
+        if not isinstance(k,str) or k not in allowed.get(room["game"],()) or type(v) is not int or v not in OPTIONS[k]:
             raise ValueError("Configuração inválida.")
         s=room["board"]; g=room["game"]
         started=(s["round"]>1 or any(x is not None for x in s["rolls"])) if g=="arm" else (any(s["shots"]) or (g=="shoe" and s["round"]>1))
@@ -177,4 +180,6 @@ def open_action(room, action, now=None, randbelow=secrets.randbelow):
             raise ValueError("Reinicie a partida para alterar as regras.")
         r=copy.deepcopy(room); r["settings"][k]=v; r["event"]=None
         return r
+    if room["game"] in GAMES:
+        return play_extra(room,action,now,randbelow)
     return apply_action(room,room["roles"][active(room)],action,now=now,randbelow=randbelow)

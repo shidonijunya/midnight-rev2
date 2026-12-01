@@ -75,8 +75,8 @@ let sync=null, revision=null, pending=null, queued=null, replaying=false, lockEn
 const post=(type,extra={})=>window.parent.postMessage({isStreamlitMessage:true,type,...extra},'*');
 function activeIndex(){const s=states[game];return game==='arm'?(s.rolls[0]===null?0:1):s.turn}
 function locked(){return busy||!!pending||performance.now()<lockEnd}
-function canAct(){return !!sync?.room?.match_id&&!locked()&&states[game].winner===null&&sync.room.roles[activeIndex()]===role}
-function canNext(){return !!sync?.room?.match_id&&!locked()&&(role==='mestre'||sync.room.roles.includes(role))}
+function canAct(){return !!sync?.room?.match_id&&!sync.connection_error&&!locked()&&states[game].winner===null&&sync.room.roles[activeIndex()]===role}
+function canNext(){return !!sync?.room?.match_id&&!sync.connection_error&&!locked()&&(role==='mestre'||sync.room.roles.includes(role))}
 function refresh(){
   refreshBase();
   if(!sync)return;
@@ -137,6 +137,6 @@ async function receive(a){
 window.addEventListener('message',e=>{if(e.source===window.parent&&e.data?.type==='streamlit:render'){receive(e.data.args||{})}});
 document.addEventListener('pointerdown',()=>{if(sound){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume().catch(()=>{})}catch(e){}}},{once:true});
 window.MidnightTest={shoeLanding,shoeScore,axePoints,shoeWind,releaseScreen};refresh();requestAnimationFrame(frame);
-if(window.parent!==window){post('streamlit:componentReady',{apiVersion:1});const resize=()=>post('streamlit:setFrameHeight',{height:Math.ceil(document.documentElement.scrollHeight)+8});new ResizeObserver(resize).observe(document.querySelector('main'));resize();}
+if(window.parent!==window){post('streamlit:componentReady',{apiVersion:1});const resize=()=>post('streamlit:setFrameHeight',{height:Math.ceil(document.querySelector('main').getBoundingClientRect().height)+8});new ResizeObserver(resize).observe(document.querySelector('main'));resize();}
 
 </script></body></html>

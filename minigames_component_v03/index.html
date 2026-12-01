@@ -114,14 +114,14 @@ function adopt(a){
 async function receive(a){
   if(a.original&&!ORIGINAL)ORIGINAL=a.original;
   if(a.mode!=='online'){if(sync){sync=null;revision=null;pending=null;busy=false;states=fresh();game='arm';$('reset').hidden=false;$('connection').hidden=true;refresh()}return}
-  const acknowledged=!!pending&&a.ack===pending;const wasLocked=locked();const oldError=connError;if(acknowledged){pending=null;connError=a.error||''}
+  const acknowledged=!!pending&&a.ack===pending;const wasLocked=locked();const previouslyTimed=!!sync?.lock_ms;const oldError=connError;if(acknowledged){pending=null;connError=a.error||''}
   if(a.connection_error)connError=a.connection_error;
   else if(!a.error&&!pending)connError='';
   if(replaying){queued=a;return}
   const old=sync?.room, same=old?.match_id&&old.match_id===a.room?.match_id, event=a.room?.event;
   lockEnd=performance.now()+Math.max(0,a.lock_ms||0);
   clearTimeout(lockTimer);if(a.lock_ms>0)lockTimer=setTimeout(refresh,a.lock_ms+30);
-  if(revision===a.revision&&sync){sync=a;role=a.role;if(acknowledged&&a.error){for(let i=0;i<2;i++)$('p'+i).value=a.room.names[i];for(const [k,v] of Object.entries(a.room.settings))$(k).value=String(v)}if(acknowledged||wasLocked!==locked()||oldError!==connError)refresh();return}
+  if(revision===a.revision&&sync){sync=a;role=a.role;if(acknowledged&&a.error&&a.room?.match_id){for(let i=0;i<2;i++)$('p'+i).value=a.room.names[i];for(const [k,v] of Object.entries(a.room.settings))$(k).value=String(v)}if(acknowledged||wasLocked!==locked()||previouslyTimed!==!!a.lock_ms||oldError!==connError)refresh();return}
   if(!same||revision===null||a.revision!==revision+1||!event||!['arm','axe','shoe'].includes(event.kind)){
     if(!same){states=fresh();clearDice()}
     adopt(a);return;

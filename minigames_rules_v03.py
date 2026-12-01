@@ -144,3 +144,37 @@ def apply_action(room, role, action, now=None, randbelow=secrets.randbelow):
     else:
         raise ValueError("Jogada inválida.")
     return r
+
+
+def open_action(room, action, now=None, randbelow=secrets.randbelow):
+    """Open table: anyone can operate the current side; revision CAS is still required."""
+    now=time.time() if now is None else now
+    if not room or not room.get("match_id"):
+        raise ValueError("Sala ainda não inicializada.")
+    if now < room.get("locked_until",0):
+        raise ValueError("Aguarde a animação anterior.")
+    kind=action.get("kind")
+    if kind in ("switch","reset"):
+        g=action.get("game") if kind=="switch" else room["game"]
+        return setup(g,["jogador_1","jogador_2"],room["names"],room["settings"])
+    if kind=="rename":
+        i=action.get("player")
+        name=action.get("name")
+        if type(i) is not int or i not in (0,1) or not isinstance(name,str) or len(name)>32:
+            raise ValueError("Nome inválido.")
+        r=copy.deepcopy(room)
+        r["names"][i]=name.strip() or f"Jogador {i+1}"
+        r["event"]=None
+        return r
+    if kind=="setting":
+        k=action.get("key"); v=action.get("value")
+        allowed={"arm":("faces","limit"),"axe":("attempts",),"shoe":("goal","speed")}
+        if not isinstance(k,str) or k not in allowed[room["game"]] or type(v) is not int or v not in OPTIONS[k]:
+            raise ValueError("Configuração inválida.")
+        s=room["board"]; g=room["game"]
+        started=(s["round"]>1 or any(x is not None for x in s["rolls"])) if g=="arm" else (any(s["shots"]) or (g=="shoe" and s["round"]>1))
+        if started:
+            raise ValueError("Reinicie a partida para alterar as regras.")
+        r=copy.deepcopy(room); r["settings"][k]=v; r["event"]=None
+        return r
+    return apply_action(room,room["roles"][active(room)],action,now=now,randbelow=randbelow)

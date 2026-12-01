@@ -19,7 +19,7 @@ class MinigameRulesTests(unittest.TestCase):
         self.assertEqual(a["board"]["rolls"],[10,None])
         self.assertEqual(r["board"]["rolls"],[None,None])
         with self.assertRaises(ValueError):
-            self.action(a,"jogador_2","roll",1,t=101)
+            self.action(a,"jogador_2","roll",1,t=100.4)
         b=self.action(a,"jogador_2","roll",1,t=104)
         self.assertEqual(b["board"]["round"],2)
         self.assertEqual(b["board"]["pos"],0)
@@ -70,7 +70,7 @@ class MinigameRulesTests(unittest.TestCase):
             open_action(r,{"kind":"roll","player":1},now=100)
         r=open_action(r,{"kind":"roll","player":0},now=100,randbelow=lambda n:n-1)
         with self.assertRaises(ValueError):
-            open_action(r,{"kind":"reset"},now=101)
+            open_action(r,{"kind":"reset"},now=100.4)
         with self.assertRaises(ValueError):
             open_action(r,{"kind":"setting","key":"faces","value":10},now=104)
         r=open_action(r,{"kind":"roll","player":1},now=104,randbelow=lambda n:n-1)

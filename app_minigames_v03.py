@@ -1,5 +1,6 @@
 """Independent minigames app: open synchronized table, no identity selector."""
 import time
+import threading
 from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
@@ -9,15 +10,6 @@ from minigames_rules_v03 import setup, open_action
 ROOT = Path(__file__).resolve().parent
 TABLE = "minigames_v03_room"
 COMPONENT = components.declare_component("midnight_minigames_v03", path=str(ROOT/"minigames_component_v03"))
-
-@st.cache_data(show_spinner=False)
-def original_roller():
-    try:
-        import dice3d
-        return dict(html=dice3d.HTML, js=dice3d.JS, three=dice3d.THREE_URL,
-                    audio=dice3d.DICE_AUDIO, palette=dice3d.PALETTE)
-    except (ImportError,OSError):
-        return None
 
 @st.cache_resource(show_spinner=False)
 def _server_client(url, key):
@@ -42,47 +34,80 @@ def cas(db, revision, room):
             .eq("id","main").eq("revision",revision).execute())
     return bool(result.data)
 
-def online(db):
-    @st.fragment(run_every=1.0)
-    def live_room():
-        ack=st.session_state.get("_mini_ack")
-        error=st.session_state.get("_mini_error","")
-        connection_error=""
-        try:
+@st.cache_resource(show_spinner=False)
+def room_cache():
+    return {"guard": threading.RLock(), "row": None, "at": 0.0}
+
+def cached_room(db, force=False):
+    cache=room_cache()
+    with cache["guard"]:
+        if force or cache["row"] is None or time.monotonic()-cache["at"]>=.25:
             row=read_room(db)
             if not row["state"].get("match_id"):
                 initial=setup("arm",["jogador_1","jogador_2"],["Jogador 1","Jogador 2"],{})
                 cas(db,row["revision"],initial)
                 row=read_room(db)
+            cache.update(row=row,at=time.monotonic())
+        return cache["row"]
+
+def commit_action(db,row,value):
+    cache=room_cache()
+    with cache["guard"]:
+        if type(value.get("revision")) is not int or value["revision"]!=row["revision"]:
+            raise ValueError("A partida mudou. Aguarde e tente novamente.")
+        new=open_action(row["state"],value)
+        if not cas(db,row["revision"],new):
+            cache.update(row=None,at=0.0)
+            raise ValueError("Outra jogada foi registrada primeiro. Atualize o turno.")
+        updated={"revision":row["revision"]+1,"state":new}
+        cache.update(row=updated,at=time.monotonic())
+        return updated
+
+def online(db):
+    widget_key="mini_online_fast_v05"
+    @st.fragment(run_every=.35)
+    def live_room():
+        connection_error=""
+        try:
+            row=cached_room(db)
             st.session_state["_mini_last_room"]=row
         except Exception:
             row=st.session_state.get("_mini_last_room",{"revision":-1,"state":{}})
             connection_error="Conexão indisponível. Reconectando…"
+
+        def consume(value):
+            nonlocal row
+            if not isinstance(value,dict):
+                return False
+            request_id=value.get("id")
+            if not isinstance(request_id,str) or not 1<=len(request_id)<=100 or request_id==st.session_state.get("_mini_ack"):
+                return False
+            st.session_state["_mini_ack"]=request_id
+            st.session_state["_mini_error"]=""
+            try:
+                if connection_error:
+                    raise ValueError("Sem conexão. Nenhuma jogada foi registrada.")
+                row=commit_action(db,row,value)
+                st.session_state["_mini_last_room"]=row
+            except ValueError as exc:
+                st.session_state["_mini_error"]=str(exc)
+            except Exception:
+                st.session_state["_mini_error"]="Falha na comunicação. Confira o estado antes de tentar novamente."
+            return True
+
+        # Keyed component state is available before rendering on widget-triggered reruns.
+        consume(st.session_state.get(widget_key))
         state=row["state"]
         value=COMPONENT(mode="online",role="open",room=state,revision=row["revision"],
                         lock_ms=max(0,int((state.get("locked_until",0)-time.time())*1000)),
-                        original=original_roller(),ack=ack,error=error,
-                        connection_error=connection_error,key="mini_online_open_v04",default=None)
-        if not isinstance(value,dict):
-            return
-        request_id=value.get("id")
-        if not isinstance(request_id,str) or not 1<=len(request_id)<=100 or request_id==ack:
-            return
-        st.session_state["_mini_ack"]=request_id
-        st.session_state["_mini_error"]=""
-        try:
-            if connection_error:
-                raise ValueError("Sem conexão. Nenhuma jogada foi registrada.")
-            if type(value.get("revision")) is not int or value["revision"]!=row["revision"]:
-                raise ValueError("A partida mudou. Aguarde e tente novamente.")
-            new=open_action(state,value)
-            if not cas(db,row["revision"],new):
-                raise ValueError("Outra jogada foi registrada primeiro. Atualize o turno.")
-        except ValueError as exc:
-            st.session_state["_mini_error"]=str(exc)
-        except Exception:
-            st.session_state["_mini_error"]="Falha na comunicação. Confira o estado antes de tentar novamente."
-        # Next automatic fragment tick sends the acknowledgement and new room.
+                        ack=st.session_state.get("_mini_ack"),error=st.session_state.get("_mini_error",""),
+                        connection_error=connection_error,key=widget_key,default=None)
+        # Compatibility path for component versions that deliver value only at the call.
+        if consume(value):
+            try:
+                st.rerun(scope="fragment")
+            except st.errors.StreamlitAPIException:
+                st.rerun()
     live_room()
 
 def main():
@@ -93,7 +118,7 @@ def main():
     if mode=="Local":
         if not ready:
             st.caption("Para habilitar multiplayer, configure SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY nos Secrets.")
-        COMPONENT(mode="local",original=original_roller(),key="mini_local_v03",default=None)
+        COMPONENT(mode="local",key="mini_local_fast_v05",default=None)
         return
     if not ready:
         st.warning("Multiplayer exige SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY. O modo local continua disponível.")

@@ -1,6 +1,6 @@
 import math
 import unittest
-from minigames_rules_v03 import setup, apply_action, landing, wind, shoe_score
+from minigames_rules_v03 import setup, apply_action, landing, wind, shoe_score, open_action
 
 class MinigameRulesTests(unittest.TestCase):
     def room(self,g,**cfg):
@@ -59,4 +59,28 @@ class MinigameRulesTests(unittest.TestCase):
         self.assertEqual(shoe_score([[h(.1,True),h(.2,True)],[h(1),h(2)]]),[6,0])
         self.assertEqual(shoe_score([[h(.1,True),h(1)],[h(.2,True),h(2)]]),[0,0])
         self.assertEqual(shoe_score([[h(.5),h(.6)],[h(1),h(2)]]),[2,0])
+    def test_open_table_names_settings_and_turns(self):
+        r=self.room("arm")
+        r=open_action(r,{"kind":"rename","player":0,"name":"Feng"},now=100)
+        r=open_action(r,{"kind":"rename","player":1,"name":"Visitante"},now=100)
+        self.assertEqual(r["names"],["Feng","Visitante"])
+        r=open_action(r,{"kind":"setting","key":"faces","value":6},now=100)
+        self.assertEqual(r["settings"]["faces"],6)
+        with self.assertRaises(ValueError):
+            open_action(r,{"kind":"roll","player":1},now=100)
+        r=open_action(r,{"kind":"roll","player":0},now=100,randbelow=lambda n:n-1)
+        with self.assertRaises(ValueError):
+            open_action(r,{"kind":"reset"},now=101)
+        with self.assertRaises(ValueError):
+            open_action(r,{"kind":"setting","key":"faces","value":10},now=104)
+        r=open_action(r,{"kind":"roll","player":1},now=104,randbelow=lambda n:n-1)
+        r=open_action(r,{"kind":"switch","game":"axe"},now=108)
+        self.assertEqual(r["game"],"axe")
+        self.assertEqual(r["names"],["Feng","Visitante"])
+        self.assertEqual(r["board"]["shots"],[[],[]])
+        r=open_action(r,{"kind":"roll","player":0},now=109,randbelow=lambda n:n-1)
+        self.assertEqual(r["board"]["turn"],1)
+        r=open_action(r,{"kind":"reset"},now=114)
+        self.assertEqual(r["board"]["turn"],0)
+        self.assertEqual(r["board"]["shots"],[[],[]])
 if __name__=="__main__": unittest.main()

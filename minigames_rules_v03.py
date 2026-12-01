@@ -111,7 +111,7 @@ def apply_action(room, role, action, now=None, randbelow=secrets.randbelow):
             log(f'Marcador: {s["pos"]}')
             if abs(s["pos"])==l: win(int(s["pos"]>0))
             else: s.update(round=s["round"]+1,rolls=[None,None])
-        r.update(event=dict(kind="arm",player=i,value=v,sides=f),locked_until=now+2.8)
+        r.update(event=dict(kind="arm",player=i,value=v,sides=f),locked_until=now+.9)
     elif g=="axe" and kind=="roll":
         v=1+randbelow(20); shot=axe_landing(v); shot["player"]=i
         s["shots"][i].append(shot)
@@ -121,7 +121,7 @@ def apply_action(room, role, action, now=None, randbelow=secrets.randbelow):
             totals=[sum(x["points"] for x in t) for t in s["shots"]]
             if totals[0]!=totals[1]: win(int(totals[1]>totals[0]))
         s["turn"]=1-i
-        r.update(event=dict(kind="axe",player=i,value=v,sides=20,shot=shot),locked_until=now+3.8)
+        r.update(event=dict(kind="axe",player=i,value=v,sides=20,shot=shot),locked_until=now+1.3)
     elif g=="shoe" and kind=="throw" and not s["complete"]:
         try:
             p,x,y=(float(action[k]) for k in ("power","x","y"))
@@ -140,7 +140,7 @@ def apply_action(room, role, action, now=None, randbelow=secrets.randbelow):
             s["complete"]=True
             if max(s["scores"])>=c["goal"] and s["scores"][0]!=s["scores"][1]:
                 win(int(s["scores"][1]>s["scores"][0]))
-        r.update(event=dict(kind="shoe",player=i,shot=shot,power=p,x=x,y=y),locked_until=now+2.2)
+        r.update(event=dict(kind="shoe",player=i,shot=shot,power=p,x=x,y=y),locked_until=now+.75)
     else:
         raise ValueError("Jogada inválida.")
     return r

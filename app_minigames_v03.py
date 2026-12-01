@@ -1,9 +1,8 @@
-"""Independent V03 app; local mode and password-authenticated shared table."""
+"""Independent V03 app; local mode and shared table with selectable identities."""
 import time
 from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
-from auth_unified import credentials_ready, login_gate, logout
 from shared_backend import config_value
 from minigames_rules_v03 import LABELS, DEFAULTS, OPTIONS, setup, apply_action
 
@@ -98,7 +97,7 @@ def online(role, db):
         value=COMPONENT(mode="online",role=role,room=state,revision=row["revision"],
                         lock_ms=max(0,int((state.get("locked_until",0)-time.time())*1000)),
                         original=original_roller(),ack=ack,error=error,
-                        connection_error=connection_error,key="mini_online_v03",default=None)
+                        connection_error=connection_error,key="mini_online_v03_"+role,default=None)
         if not isinstance(value,dict):
             return
         request_id=value.get("id")
@@ -124,21 +123,18 @@ def online(role, db):
 def main():
     st.set_page_config(page_title="Midnight Sun — Salão dos Desafios",layout="wide",page_icon="🌘")
     st.markdown("<style>[data-testid='stAppViewBlockContainer']{max-width:1500px;padding-top:1rem;padding-bottom:0}</style>",unsafe_allow_html=True)
-    ready=credentials_ready() and bool(config_value("SUPABASE_URL") and config_value("SUPABASE_SERVICE_ROLE_KEY"))
+    ready=bool(config_value("SUPABASE_URL") and config_value("SUPABASE_SERVICE_ROLE_KEY"))
     mode=st.radio("Modo de jogo",["Multiplayer","Local"],index=0 if ready else 1,horizontal=True,key="minigame_mode_v03")
     if mode=="Local":
         if not ready:
-            st.caption("Para habilitar multiplayer, copie os Secrets de acesso do painel (URL, chave privada do servidor e quatro hashes).")
+            st.caption("Para habilitar multiplayer, configure SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY nos Secrets.")
         COMPONENT(mode="local",original=original_roller(),key="mini_local_v03",default=None)
         return
     if not ready:
-        st.warning("Multiplayer exige SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY e ACCESS_PASSWORD_HASHES com as quatro senhas. O modo local continua disponível.")
+        st.warning("Multiplayer exige SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY. O modo local continua disponível.")
         return
-    role=login_gate()
-    left,right=st.columns([5,1])
-    left.caption("Acesso: "+LABELS[role]+" · sala compartilhada · atualização a cada segundo")
-    if right.button("Sair",key="mini_logout"):
-        logout()
+    role=st.selectbox("Quem está jogando?", list(LABELS), index=1, format_func=LABELS.get, key="mini_identity")
+    st.caption("Sala compartilhada · atualização a cada segundo · identidade escolhida sem senha.")
     try:
         db=client()
     except Exception:

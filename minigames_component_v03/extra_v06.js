@@ -42,7 +42,7 @@ function extraRefresh(){
  }else if(game==='drink'){btn('Rolar d20 · '+n[i],()=>extraControl('roll'),true,busy||done);box.textContent='CD atual: '+Math.min(19,7+2*(s.round-1))+' · Falhas: '+s.fails.join(' / ')}
  else{
    let instructions=document.createElement('p');instructions.id='skillHint';instructions.textContent=game==='bow'?'Mire no alvo com mouse/toque.':game==='forge'?'Clique na região brilhante da lâmina; acerte a faixa quente.':strengthPower===null?'Trave a maior potência.':'Acerte o centro da precisão.';box.append(instructions);
-   if(game!=='bow'){let meter=document.createElement('div');meter.className='meter power';let mark=document.createElement('i');mark.id='extraMarker';meter.append(mark);box.append(meter)}
+   if(game!=='bow'){let meter=document.createElement('div');meter.className='meter power';let mark=document.createElement('i');mark.id='extraMarker';if(game==='forge'||strengthPower!==null){let target=document.createElement('span');let center=game==='forge'?[.62,.56,.67,.60,.53][s.shots[i].length%5]:.5;target.style.cssText='position:absolute;top:0;bottom:0;left:'+((center-.04)*100)+'%;width:8%;border:2px solid #fff2ad;background:#fff2ad33;border-radius:4px';meter.append(target)}meter.append(mark);box.append(meter)}
    btn(game==='bow'?'Disparar · '+n[i]:game==='forge'?'Martelar · '+n[i]:strengthPower===null?'Travar potência · '+n[i]:'Golpear · '+n[i],extraSkill,true,busy||done);
  }
  for(let j=0;j<2;j++){let e=$('score'+j);e.querySelector('span').textContent=n[j];e.querySelector('strong').textContent=game==='drink'?s.scores[j]+' ✓':s.scores[j];e.classList.toggle('turn',j===i&&!done)}
@@ -53,9 +53,9 @@ function drawExtra(){
  const s=states[game],i=s.turn,n=s.shots[i].length,p=extraPhase(),v=triangle(p);
  bg(game==='bow'||game==='strength');
  if(game==='bow'){
-   let [tx,ty]=bowTarget(n,i,p);let x=tx*1000,y=ty*490;
-   for(let r of [166,132,98,64,30])ellipse(x,y,r,r,['#a98752','#ded3ad','#527a9c','#a74135','#d5b358'][[166,132,98,64,30].indexOf(r)],'#342b22',2);
-   for(let sh of s.shots.flat()){let a=sh.x*1000,b=sh.y*490;line(a-18,b+12,a,b,colors[sh.player],4)}
+   let [tx,ty]=s.flight?[s.flight.tx,s.flight.ty]:bowTarget(n,i,p);let x=tx*1000,y=ty*490;
+   for(let r of [166,132,98,64,30])ellipse(x,y,r,r*.49,['#a98752','#ded3ad','#527a9c','#a74135','#d5b358'][[166,132,98,64,30].indexOf(r)],'#342b22',2);
+   for(let sh of s.shots.flat()){let a=(tx+sh.x-sh.tx)*1000,b=(ty+sh.y-sh.ty)*490;line(a-18,b+12,a,b,colors[sh.player],4)}
    let ax=extraAim.x*1000,ay=extraAim.y*490;line(ax-15,ay,ax+15,ay,'#fff',2);line(ax,ay-15,ax,ay+15,'#fff',2);
    if(s.flight){let f=s.flight,t=f.t;line(lerp(100,f.x*1000,t)-45,lerp(425,f.y*490,t),lerp(100,f.x*1000,t),lerp(425,f.y*490,t),colors[f.player],5)}
  }else if(game==='forge'){
